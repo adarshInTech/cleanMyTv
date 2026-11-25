@@ -10,6 +10,14 @@ final class GridNavigation {
         return position % columns == columns - 1 || position == count - 1;
     }
 
+    /** Next position on Left/Right inside a row, or -1 at a row boundary (without wrapping). */
+    static int horizontalTarget(int position, int count, int columns, boolean rtl, boolean left) {
+        if (atHorizontalEdge(position, count, columns, rtl, left)) return -1;
+        boolean forward = rtl == left;
+        int next = forward ? position + 1 : position - 1;
+        return next >= 0 && next < count ? next : -1;
+    }
+
     /** Dim level of a non-carried tile: edit-dock dims only the other dock places, Move mode dims every tile. */
     static float idleAlpha(int pos, int columns, boolean dockEditing, int dockEditSlot, boolean reordering) {
         if (dockEditing) return dockEditSlot >= 0 && pos >= 0 && pos < columns && pos != dockEditSlot ? 0.45f : 1f;

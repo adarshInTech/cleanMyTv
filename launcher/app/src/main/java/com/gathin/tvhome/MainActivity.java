@@ -677,6 +677,9 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         });
         grid.setHasFixedSize(true);
         grid.setItemAnimator(null);
+        // Never allow the RecyclerView container itself to catch focus; only tile cards and the library button take focus.
+        grid.setFocusable(false);
+        grid.setFocusableInTouchMode(false);
         // Tiles that scroll out while reordering come back from the view cache without a rebind; set their
         // dimming again whenever one attaches, so alpha matches the current mode.
         grid.addOnChildAttachStateChangeListener(new RecyclerView.OnChildAttachStateChangeListener() {
@@ -950,6 +953,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             List<View> pills = new ArrayList<>(Arrays.asList(btnInputs, btnWifi, btnVpn, btnReorder, btnLibraryTop, btnClean, btnSettings));
             pills.addAll(topAppButtons);
             for (View button : pills) {
+                button.forceHasOverlappingRendering(false);
                 button.setOnFocusChangeListener((view, focused) -> view.animate()
                         .scaleX(focused ? 1.04f : 1f).scaleY(focused ? 1.04f : 1f)
                         .setDuration(150)
@@ -1118,6 +1122,9 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     protected void onResume() {
         super.onResume();
         resumed = true;
+        // Clear any interrupted OK-hold state from before leaving Home so it cannot eat the next OK press.
+        cancelHoldOk();
+        holdOkFired = false;
         // A festival that started or ended while Home was in the background: rebuild with or without it.
         if (festive != festival.active(LocalDate.now())) {
             recreate();
@@ -1484,6 +1491,17 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
                 if (RemoteKeys.menuReleased(event.getAction(), event.getFlags())) {
                     onTileLongPress(position, getCurrentFocus());
                 }
+                return true;
+            }
+        }
+        if (!reordering && openPopup == null && cardPrompt == null && appLibrary == null
+                && event.getAction() == KeyEvent.ACTION_DOWN) {
+            int code = event.getKeyCode();
+            View cur = getCurrentFocus();
+            if ((cur == null || cur == grid) && (isOkKey(code)
+                    || code == KeyEvent.KEYCODE_DPAD_LEFT || code == KeyEvent.KEYCODE_DPAD_RIGHT
+                    || code == KeyEvent.KEYCODE_DPAD_UP || code == KeyEvent.KEYCODE_DPAD_DOWN)) {
+                focusTile(lastFocused);
                 return true;
             }
         }
@@ -2483,20 +2501,31 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         int count = adapter.appCount();
         int target;
         if (singleRow) {
-            // One row: Up leaves for the top bar, Down has nowhere to go, and Left/Right walk the whole row,
-            // stopping at its two ends (the default focus search scrolls the row to the next tile).
+            // One row: Up leaves for the top bar, Down has nowhere to go, and Left/Right step explicitly along
+            // focusable tiles without letting FocusFinder wrap or stall during scrolls/rebinds.
             if (keyCode == KeyEvent.KEYCODE_DPAD_UP) return false;
             if (keyCode == KeyEvent.KEYCODE_DPAD_DOWN) return true;
             boolean forward = rtlAppGrid ? keyCode == KeyEvent.KEYCODE_DPAD_LEFT : keyCode == KeyEvent.KEYCODE_DPAD_RIGHT;
             int last = adapter.focusablePosition(count - 1);
-            if (forward && position >= last) {
-                if (adapter.isLibraryAt(count)) focusLibrary();
-                return true;
+            if (forward) {
+                if (position >= last) {
+                    if (adapter.isLibraryAt(count)) focusLibrary();
+                    return true;
+                }
+                target = position + 1;
+                while (target < last && adapter.focusablePosition(target) != target) target++;
+            } else {
+                if (position <= 0) return true;
+                target = position - 1;
+                while (target > 0 && adapter.focusablePosition(target) != target) target--;
             }
-            return !forward && position == 0;
+            focusTile(target);
+            grid.playSoundEffect(keyCode == KeyEvent.KEYCODE_DPAD_LEFT
+                    ? SoundEffectConstants.NAVIGATION_LEFT : SoundEffectConstants.NAVIGATION_RIGHT);
+            return true;
         }
-        // Horizontal: swallow the key at a row's ends so focus never wraps to the next row or
-        // escapes up into the top bar. Mid-row moves fall through to the default focus search.
+        // Horizontal: move explicitly by adapter position so scaling/scrolls/FocusFinder never drop or delay Left/Right,
+        // while keeping every row boundary (dock empty slots, partial last row, RTL) intact.
         if (keyCode == KeyEvent.KEYCODE_DPAD_LEFT || keyCode == KeyEvent.KEYCODE_DPAD_RIGHT) {
             boolean forward = rtlAppGrid ? keyCode == KeyEvent.KEYCODE_DPAD_LEFT : keyCode == KeyEvent.KEYCODE_DPAD_RIGHT;
             if (forward && position == adapter.focusablePosition(count - 1) && adapter.isLibraryAt(count)) {
@@ -2505,8 +2534,13 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             }
             // In the dock, the last app is the row's end: the empty slots after it take no focus.
             int rowCount = position < COLUMNS ? Math.min(count, adapter.dockFilled()) : count;
-            return GridNavigation.atHorizontalEdge(position, rowCount, COLUMNS,
+            target = GridNavigation.horizontalTarget(position, rowCount, COLUMNS,
                     rtlAppGrid, keyCode == KeyEvent.KEYCODE_DPAD_LEFT);
+            if (target < 0) return true;
+            focusTile(target);
+            grid.playSoundEffect(keyCode == KeyEvent.KEYCODE_DPAD_LEFT
+                    ? SoundEffectConstants.NAVIGATION_LEFT : SoundEffectConstants.NAVIGATION_RIGHT);
+            return true;
         }
         if (keyCode == KeyEvent.KEYCODE_DPAD_UP) {
             if (position < COLUMNS) return false;          // dock row: let focus move to the top bar
@@ -2520,7 +2554,6 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             target = Math.min(position + COLUMNS, count - 1);
         }
         focusTile(target);
-        // The default focus search clicks for Left/Right; Up/Down are handled here, so click for them too.
         grid.playSoundEffect(keyCode == KeyEvent.KEYCODE_DPAD_UP
                 ? SoundEffectConstants.NAVIGATION_UP : SoundEffectConstants.NAVIGATION_DOWN);
         return true;
@@ -2735,11 +2768,15 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             return;
         }
         // Not laid out yet: scroll there, then focus once the scroll settles.
-        if (!animations) {
+        lastFocused = pos;
+        if (!animations || reducedMotion) {
             grid.scrollToPosition(pos);
             grid.post(() -> {
                 RecyclerView.ViewHolder h = grid.findViewHolderForAdapterPosition(pos);
-                if (h != null) h.itemView.findViewById(R.id.card).requestFocus();
+                View first = grid.getChildAt(0);
+                View target = h != null ? h.itemView.findViewById(R.id.card)
+                        : (first != null ? first.findViewById(R.id.card) : null);
+                if (target != null) target.requestFocus();
             });
             return;
         }
@@ -2751,7 +2788,9 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
                 if (pendingFocusScroll != this) return;
                 pendingFocusScroll = null;
                 RecyclerView.ViewHolder h = rv.findViewHolderForAdapterPosition(pos);
-                View target = h != null ? h.itemView.findViewById(R.id.card) : rv.getChildAt(0);
+                View first = rv.getChildAt(0);
+                View target = h != null ? h.itemView.findViewById(R.id.card)
+                        : (first != null ? first.findViewById(R.id.card) : null);
                 if (target != null) target.requestFocus();
             }
         };

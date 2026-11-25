@@ -155,4 +155,24 @@ public class GridNavigationTest {
         assertEquals(0.45f, GridNavigation.idleAlpha(6, 4, false, -1, true), 0f);
         assertEquals(1f, GridNavigation.idleAlpha(6, 4, false, -1, false), 0f);
     }
+
+    @Test public void horizontalTargetStepsExplicitlyWithoutWrappingEdges() {
+        // LTR 4-column grid with 15 items (last row 12..14)
+        assertEquals(-1, GridNavigation.horizontalTarget(0, 15, 4, false, true));
+        assertEquals(1, GridNavigation.horizontalTarget(0, 15, 4, false, false));
+        assertEquals(2, GridNavigation.horizontalTarget(3, 15, 4, false, true));
+        assertEquals(-1, GridNavigation.horizontalTarget(3, 15, 4, false, false));
+        assertEquals(13, GridNavigation.horizontalTarget(14, 15, 4, false, true));
+        assertEquals(-1, GridNavigation.horizontalTarget(14, 15, 4, false, false));
+
+        // Sparse dock (2 filled apps in 4 columns)
+        assertEquals(-1, GridNavigation.horizontalTarget(1, 2, 4, false, false));
+        assertEquals(0, GridNavigation.horizontalTarget(1, 2, 4, false, true));
+
+        // RTL 4-column grid with 11 items
+        assertEquals(1, GridNavigation.horizontalTarget(0, 11, 4, true, true));
+        assertEquals(-1, GridNavigation.horizontalTarget(0, 11, 4, true, false));
+        assertEquals(-1, GridNavigation.horizontalTarget(10, 11, 4, true, true));
+        assertEquals(9, GridNavigation.horizontalTarget(10, 11, 4, true, false));
+    }
 }
