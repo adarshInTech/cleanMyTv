@@ -32,8 +32,12 @@ public final class LauncherSettingsActivity extends Activity {
     private final TextView[] rowChoices = new TextView[4];
     private static final int[] DOCK_OPACITIES = {100, 70, 50, 30};
     private final TextView[] dockChoices = new TextView[DOCK_OPACITIES.length];
+    private static final int[] BG_COLORS = {0xFF000000, 0xFF0D1017, 0xFF070B14, 0xFF121620};
+    private final TextView[] bgChoices = new TextView[BG_COLORS.length];
     private static final String[] CLOCK_FORMATS = {"system", "12", "24"};
     private final TextView[] clockChoices = new TextView[CLOCK_FORMATS.length];
+    private TextView dockGlassChoice;
+    private TextView showStatsChoice;
     private TextView wallpaperChoice;
     private TextView animationsChoice;
     private TextView advancedChoice;
@@ -41,7 +45,10 @@ public final class LauncherSettingsActivity extends Activity {
     private TextView openOnStartChoice;
     private int columns;
     private int rowsBelowDock;
+    private int backgroundColor;
     private int dockOpacity;
+    private boolean dockGlass;
+    private boolean showStats;
     private String clockFormat;
     private boolean animations;
     private boolean advancedEffects;
@@ -58,9 +65,14 @@ public final class LauncherSettingsActivity extends Activity {
             setResult(RESULT_OK, new Intent().putExtra(EXTRA_REORDER, true));
             finish();
         });
+        findViewById(R.id.cleanMemoryChoice).setOnClickListener(v ->
+                MemoryCleaner.cleanSettingsRow(this, (TextView) v));
         columns = config.columns;
         rowsBelowDock = config.rowsBelowDock;
+        backgroundColor = config.backgroundColor;
         dockOpacity = config.dockOpacity;
+        dockGlass = config.dockGlass;
+        showStats = config.showStats;
         clockFormat = config.clockFormat;
         animations = config.animations;
         advancedEffects = config.animations && config.advancedEffects;
@@ -89,6 +101,22 @@ public final class LauncherSettingsActivity extends Activity {
                 refresh();
             });
         }
+        int[] bgIds = {R.id.bgBlack, R.id.bgCharcoal, R.id.bgMidnight, R.id.bgSlate};
+        for (int i = 0; i < bgIds.length; i++) {
+            final int value = BG_COLORS[i];
+            bgChoices[i] = findViewById(bgIds[i]);
+            bgChoices[i].setOnClickListener(v -> {
+                boolean clearWallpaper = hasWallpaperFiles(this)
+                        && !"none".equals(choices.getString(Config.WALLPAPER_CHOICE_KEY, null));
+                if (backgroundColor == value && !clearWallpaper) return;
+                backgroundColor = value;
+                SharedPreferences.Editor editor = choices.edit().putInt(Config.BACKGROUND_COLOR_KEY, value);
+                if (clearWallpaper) editor.putString(Config.WALLPAPER_CHOICE_KEY, "none");
+                editor.apply();
+                changed();
+                refresh();
+            });
+        }
         int[] dockIds = {R.id.dock100, R.id.dock70, R.id.dock50, R.id.dock30};
         for (int i = 0; i < dockIds.length; i++) {
             final int value = DOCK_OPACITIES[i];
@@ -101,6 +129,20 @@ public final class LauncherSettingsActivity extends Activity {
                 refresh();
             });
         }
+        dockGlassChoice = findViewById(R.id.dockGlassChoice);
+        dockGlassChoice.setOnClickListener(v -> {
+            dockGlass = !dockGlass;
+            choices.edit().putBoolean(Config.DOCK_GLASS_KEY, dockGlass).apply();
+            changed();
+            refresh();
+        });
+        showStatsChoice = findViewById(R.id.showStatsChoice);
+        showStatsChoice.setOnClickListener(v -> {
+            showStats = !showStats;
+            choices.edit().putBoolean(Config.SHOW_STATS_KEY, showStats).apply();
+            changed();
+            refresh();
+        });
         int[] clockIds = {R.id.clockSystem, R.id.clock12, R.id.clock24};
         for (int i = 0; i < clockIds.length; i++) {
             final String value = CLOCK_FORMATS[i];
@@ -120,6 +162,7 @@ public final class LauncherSettingsActivity extends Activity {
         if (getResources().getBoolean(R.bool.rtl_app_grid)) {
             reverseRow(columnChoices);
             reverseRow(rowChoices);
+            reverseRow(bgChoices);
             reverseRow(dockChoices);
             reverseRow(clockChoices);
         }
@@ -157,11 +200,16 @@ public final class LauncherSettingsActivity extends Activity {
             if (!hasOnTvChoices()) return;
             choices.edit().remove("columns").remove(Config.ROWS_BELOW_DOCK_KEY).remove("animations")
                     .remove("advanced_effects").remove(Config.WALLPAPER_CHOICE_KEY)
-                    .remove(Config.DOCK_OPACITY_KEY).remove(Config.CLOCK_FORMAT_KEY).remove(OpenOnStart.KEY).commit();
+                    .remove(Config.DOCK_OPACITY_KEY).remove(Config.CLOCK_FORMAT_KEY)
+                    .remove(Config.BACKGROUND_COLOR_KEY).remove(Config.DOCK_GLASS_KEY)
+                    .remove(Config.SHOW_STATS_KEY).remove(OpenOnStart.KEY).commit();
             Config current = Config.load(this);
             columns = current.columns;
             rowsBelowDock = current.rowsBelowDock;
+            backgroundColor = current.backgroundColor;
             dockOpacity = current.dockOpacity;
+            dockGlass = current.dockGlass;
+            showStats = current.showStats;
             clockFormat = current.clockFormat;
             animations = current.animations;
             advancedEffects = current.animations && current.advancedEffects;
@@ -175,6 +223,13 @@ public final class LauncherSettingsActivity extends Activity {
         refresh();
         if (config.launcherSettingsButton) reorderChoice.requestFocus();
         else columnChoices[Math.max(0, Math.min(columns - 4, 3))].requestFocus();
+    }
+
+    private static boolean hasWallpaperFiles(android.content.Context ctx) {
+        File dir = Config.dir(ctx);
+        if (dir == null) return false;
+        File single = new File(dir, Config.WALLPAPER_NAME);
+        return single.isFile() || !WallpaperRotation.images(new File(dir, "wallpapers")).isEmpty();
     }
 
     private void reverseRow(TextView[] views) {
@@ -299,9 +354,16 @@ public final class LauncherSettingsActivity extends Activity {
         for (int i = 0; i < rowChoices.length; i++) {
             rowChoices[i].setSelected(rowsBelowDock == i);
         }
+        for (int i = 0; i < bgChoices.length; i++) {
+            bgChoices[i].setSelected(backgroundColor == BG_COLORS[i]);
+        }
         for (int i = 0; i < dockChoices.length; i++) {
             dockChoices[i].setSelected(dockOpacity == DOCK_OPACITIES[i]);
         }
+        dockGlassChoice.setText(getString(R.string.dock_glass_state,
+                getString(dockGlass ? R.string.on : R.string.off)));
+        showStatsChoice.setText(getString(R.string.show_stats_state,
+                getString(showStats ? R.string.on : R.string.off)));
         for (int i = 0; i < clockChoices.length; i++) {
             clockChoices[i].setSelected(CLOCK_FORMATS[i].equals(clockFormat));
         }
@@ -324,14 +386,23 @@ public final class LauncherSettingsActivity extends Activity {
         return choices.contains("columns") || choices.contains(Config.ROWS_BELOW_DOCK_KEY)
                 || choices.contains("animations") || choices.contains("advanced_effects")
                 || choices.contains(Config.WALLPAPER_CHOICE_KEY) || choices.contains(Config.DOCK_OPACITY_KEY)
-                || choices.contains(Config.CLOCK_FORMAT_KEY) || choices.contains(OpenOnStart.KEY);
+                || choices.contains(Config.CLOCK_FORMAT_KEY) || choices.contains(Config.BACKGROUND_COLOR_KEY)
+                || choices.contains(Config.DOCK_GLASS_KEY) || choices.contains(Config.SHOW_STATS_KEY)
+                || choices.contains(OpenOnStart.KEY);
     }
 
     private void open(Intent intent) {
         try {
             startActivity(intent);
+            if (animations) overridePendingTransition(R.anim.app_open_enter, R.anim.app_open_exit);
         } catch (ActivityNotFoundException | SecurityException e) {
             Toast.makeText(this, R.string.not_available, Toast.LENGTH_LONG).show();
         }
+    }
+
+    @Override
+    public void finish() {
+        super.finish();
+        if (animations) overridePendingTransition(R.anim.app_open_enter, R.anim.app_open_exit);
     }
 }

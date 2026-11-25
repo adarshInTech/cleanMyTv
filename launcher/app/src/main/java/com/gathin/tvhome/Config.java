@@ -44,6 +44,9 @@ final class Config {
     static final String WALLPAPER_CHOICE_KEY = "wallpaper_choice";
     static final String DOCK_OPACITY_KEY = "dock_opacity";
     static final String CLOCK_FORMAT_KEY = "clock_format";
+    static final String BACKGROUND_COLOR_KEY = "background_color";
+    static final String DOCK_GLASS_KEY = "dock_glass";
+    static final String SHOW_STATS_KEY = "show_stats";
     /**
      * Counts the changes made in Launcher settings. Home remembers the count it was built with and rebuilds on
      * resume when it differs, however the settings were left (see MainActivity#onResume).
@@ -692,6 +695,10 @@ final class Config {
         int dockOpacity = json == null ? 100 : integer(json, "dock_opacity", 100, 30, 100);
         dockOpacity = chosenDockOpacity(choices.getInt(DOCK_OPACITY_KEY, -1), dockOpacity);
         clockFormat = choices.getString(CLOCK_FORMAT_KEY, clockFormat);
+        background = chosenBackgroundColor(choices.contains(BACKGROUND_COLOR_KEY),
+                choices.getInt(BACKGROUND_COLOR_KEY, background), background);
+        dockGlass = choices.getBoolean(DOCK_GLASS_KEY, dockGlass);
+        showStats = choices.getBoolean(SHOW_STATS_KEY, showStats);
         String wallpaperOrder = json == null ? WallpaperRotation.ORDER_SHUFFLE
                 : string(json, "wallpaper_order", WallpaperRotation.ORDER_SHUFFLE);
         // An unknown order must not silently change how an existing collection rotates.
@@ -776,13 +783,20 @@ final class Config {
             SharedPreferences.Editor editor = choices.edit();
             if (!"absent".equals(token)) editor.remove("columns").remove("animations")
                     .remove("advanced_effects").remove(ROWS_BELOW_DOCK_KEY).remove(WALLPAPER_CHOICE_KEY)
-                    .remove(DOCK_OPACITY_KEY).remove(CLOCK_FORMAT_KEY);
+                    .remove(DOCK_OPACITY_KEY).remove(CLOCK_FORMAT_KEY)
+                    .remove(BACKGROUND_COLOR_KEY).remove(DOCK_GLASS_KEY).remove(SHOW_STATS_KEY);
             editor.putString(THEME_SIGNATURE_KEY, signature).commit();
         } else if (!seen.equals(signature)) {
             choices.edit().remove("columns").remove("animations").remove("advanced_effects")
                     .remove(ROWS_BELOW_DOCK_KEY).remove(WALLPAPER_CHOICE_KEY).remove(DOCK_OPACITY_KEY)
-                    .remove(CLOCK_FORMAT_KEY).putString(THEME_SIGNATURE_KEY, signature).commit();
+                    .remove(CLOCK_FORMAT_KEY).remove(BACKGROUND_COLOR_KEY).remove(DOCK_GLASS_KEY)
+                    .remove(SHOW_STATS_KEY).putString(THEME_SIGNATURE_KEY, signature).commit();
         }
+    }
+
+    /** The background colour chosen in Launcher settings, or the theme's when none is saved. */
+    static int chosenBackgroundColor(boolean hasChoice, int chosen, int theme) {
+        return hasChoice ? (chosen | 0xFF000000) : theme;
     }
 
     /** The dock band opacity chosen in Launcher settings, or the theme's when none (or an out-of-range one) is saved. */

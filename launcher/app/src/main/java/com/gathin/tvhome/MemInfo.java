@@ -1,8 +1,25 @@
 package com.gathin.tvhome;
 
+import java.io.BufferedReader;
+import java.io.FileReader;
+import java.io.IOException;
+import java.util.ArrayList;
+import java.util.List;
+
 /** show_stats' memory figure from the lines of /proc/meminfo. */
 final class MemInfo {
     private MemInfo() {}
+
+    /** Reads /proc/meminfo and returns {usedMb, totalMb}, or null when unreadable. */
+    static long[] readUsedOfTotalMb() {
+        List<String> lines = new ArrayList<>();
+        try (BufferedReader r = new BufferedReader(new FileReader("/proc/meminfo"))) {
+            for (String line; (line = r.readLine()) != null;) lines.add(line);
+        } catch (IOException ignored) {
+            return null;
+        }
+        return usedOfTotalMb(lines);
+    }
 
     /**
      * RAM usage as {used, total} in MB, used = MemTotal - MemAvailable, e.g. "945 / 1536 MB". Used over free so

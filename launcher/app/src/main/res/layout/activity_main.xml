@@ -307,9 +307,10 @@
                  row; gone, it takes no space. -->
             <TextView
                 android:id="@+id/stats"
-                android:layout_width="wrap_content"
+                android:layout_width="0dp"
                 android:layout_below="@id/leftBlock"
                 android:layout_alignStart="@id/leftBlock"
+                android:layout_alignParentEnd="true"
                 android:gravity="left"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="2dp"
@@ -373,6 +374,26 @@
                     android:drawableStart="@drawable/ic_apps_pill"
                     android:nextFocusDown="@+id/grid" />
 
+                <FrameLayout
+                    android:id="@+id/btnClean"
+                    style="@style/TopButtonIcon"
+                    android:paddingStart="0dp"
+                    android:paddingEnd="0dp"
+                    android:clipChildren="false"
+                    android:contentDescription="@string/clean_memory"
+                    android:nextFocusDown="@+id/grid">
+
+                    <ImageView
+                        android:id="@+id/cleanIcon"
+                        android:layout_width="22dp"
+                        android:layout_height="22dp"
+                        android:layout_gravity="center"
+                        android:src="@drawable/ic_clean"
+                        android:tint="@drawable/pill_text"
+                        android:duplicateParentState="true"
+                        android:importantForAccessibility="no" />
+                </FrameLayout>
+
                 <TextView
                     android:id="@+id/btnSettings"
                     style="@style/TopButton"
@@ -403,6 +424,43 @@
                 android:scrollbars="none"
                 android:descendantFocusability="afterDescendants" />
         </FrameLayout>
+    </LinearLayout>
+
+    <!-- Non-focusable frosted status capsule shown briefly while cleaning TV memory. -->
+    <LinearLayout
+        android:id="@+id/cleanToast"
+        android:layout_width="wrap_content"
+        android:layout_height="30dp"
+        android:layout_gravity="top|end"
+        android:layout_marginTop="100dp"
+        android:layout_marginEnd="56dp"
+        android:paddingStart="12dp"
+        android:paddingEnd="14dp"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:background="@drawable/pill_bg"
+        android:focusable="false"
+        android:clickable="false"
+        android:alpha="0"
+        android:visibility="gone">
+
+        <ImageView
+            android:id="@+id/cleanToastIcon"
+            android:layout_width="16dp"
+            android:layout_height="16dp"
+            android:src="@drawable/ic_clean"
+            android:importantForAccessibility="no" />
+
+        <TextView
+            android:id="@+id/cleanToastText"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="7dp"
+            android:singleLine="true"
+            android:textColor="#FFFFFFFF"
+            android:textSize="13sp"
+            android:fontFamily="@string/font_medium"
+            android:letterSpacing="0.01" />
     </LinearLayout>
 
     <!-- The single floating glass highlight that springs between tiles. -->

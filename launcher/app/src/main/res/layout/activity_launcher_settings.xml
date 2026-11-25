@@ -29,6 +29,12 @@
             android:visibility="gone" />
 
         <TextView
+            android:id="@+id/cleanMemoryChoice"
+            style="@style/SettingsRow"
+            android:layout_marginTop="14dp"
+            android:text="@string/clean_memory_row" />
+
+        <TextView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="28dp"
@@ -72,6 +78,26 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="18dp"
+            android:text="@string/background_theme_label"
+            android:textColor="#FFFFFFFF"
+            android:textSize="20sp" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="10dp"
+            android:orientation="horizontal">
+
+            <TextView android:id="@+id/bgBlack" style="@style/SettingsColumnChoice" android:text="@string/bg_apple_black" />
+            <TextView android:id="@+id/bgCharcoal" style="@style/SettingsColumnChoice" android:text="@string/bg_apple_charcoal" />
+            <TextView android:id="@+id/bgMidnight" style="@style/SettingsColumnChoice" android:text="@string/bg_midnight_navy" />
+            <TextView android:id="@+id/bgSlate" style="@style/SettingsColumnChoice" android:text="@string/bg_deep_slate" />
+        </LinearLayout>
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="18dp"
             android:text="@string/dock_opacity_label"
             android:textColor="#FFFFFFFF"
             android:textSize="20sp" />
@@ -87,6 +113,16 @@
             <TextView android:id="@+id/dock50" style="@style/SettingsColumnChoice" android:text="50%" />
             <TextView android:id="@+id/dock30" style="@style/SettingsColumnChoice" android:text="30%" />
         </LinearLayout>
+
+        <TextView
+            android:id="@+id/dockGlassChoice"
+            style="@style/SettingsRow"
+            android:layout_marginTop="12dp" />
+
+        <TextView
+            android:id="@+id/showStatsChoice"
+            style="@style/SettingsRow"
+            android:layout_marginTop="12dp" />
 
         <TextView
             android:layout_width="match_parent"
