@@ -19,6 +19,102 @@
   <a href="docs/PRESS.md"><img src="docs/card.jpg" alt="513 TV models · 139 brands · 31 languages · 572 KB launcher. Featured in TechCrunch, TechRadar, Tom's Guide, Mashable, Android Authority, XDA, FlatpanelsHD, It's FOSS, Phandroid, GIGAZINE, Xataka, WinFuture, Frandroid, Macitynet, Techaeris, TechPP and 579 more: 595 articles from 58 countries. Before: stock Google TV home with a sponsored ad. After: the Clean Your TV launcher. #1 trending repo of the week, Oct 19–25 2026, via trendshift.io." width="800"></a>
 </p>
 
+## cleanMyTv — Custom Fork Summary & Revert Guide
+
+This repository (`adarshInTech/cleanMyTv`) builds on [Gathin23/cleanyourtv](https://github.com/Gathin23/cleanyourtv) (upstream base commit `7b7666ad`) with custom Sony/Android TV enhancements, D-pad reliability fixes, and full local rollback documentation.
+
+### What was changed on top of upstream (`7b7666ad`)
+
+1. **Memory Cleaner (`Clean TV`)** — Commit `b9c65996`
+   - Added [`MemoryCleaner.java`](launcher/app/src/main/java/com/gathin/tvhome/MemoryCleaner.java) and [`MemInfo.java`](launcher/app/src/main/java/com/gathin/tvhome/MemInfo.java) to inspect TV RAM/storage and safely clear cached background user/streaming apps while protecting core Android, Google, MediaTek, and Sony (`com.sony.dtv.*`, `com.sonyericsson.*`, `com.sony.huey.*`) system services.
+   - Added `android.permission.KILL_BACKGROUND_PROCESSES` to [`AndroidManifest.xml`](launcher/app/src/main/AndroidManifest.xml).
+   - Added the **Clean TV** pill with Choreographer-synced sweep feedback in [`activity_main.xml`](launcher/app/src/main/res/layout/activity_main.xml) / [`layout-iw/activity_main.xml`](launcher/app/src/main/res/layout-iw/activity_main.xml) and the **Clean RAM & check storage** action in [`LauncherSettingsActivity.java`](launcher/app/src/main/java/com/gathin/tvhome/LauncherSettingsActivity.java) / [`activity_launcher_settings.xml`](launcher/app/src/main/res/layout/activity_launcher_settings.xml).
+   - Unit tested in [`MemoryCleanerTest.java`](launcher/app/src/test/java/com/gathin/tvhome/MemoryCleanerTest.java).
+
+2. **Background Presets, Frosted Dock & Home Stats** — Commit `b9c65996`
+   - Added **Theme background** presets (`Apple Black`, `Charcoal`, `Midnight`, `Deep Slate`), **Glass dock** (`dock_glass`), and **RAM & storage on Home** (`show_stats`) toggles in [`Config.java`](launcher/app/src/main/java/com/gathin/tvhome/Config.java), [`LauncherSettingsActivity.java`](launcher/app/src/main/java/com/gathin/tvhome/LauncherSettingsActivity.java), and [`strings.xml`](launcher/app/src/main/res/values/strings.xml).
+   - Configured Sony BRAVIA defaults in [`config.xml`](launcher/app/src/main/res/values/config.xml) (`live_tv_package = com.sony.dtv.tvx`, `launcher_settings_button = true`, `dock_glass = true`, `show_stats = true`, `glow_snap = true`, `focus_overshoot = false`) and tightened transition curves in `res/anim/`.
+   - Unit tested in [`BackgroundColorTest.java`](launcher/app/src/test/java/com/gathin/tvhome/BackgroundColorTest.java).
+
+3. **D-pad Left/Right & Focus Reliability Fix** — Commit `b598cac3`
+   - Replaced geometric `FocusFinder` Left/Right traversal with deterministic adapter-position navigation via [`GridNavigation.horizontalTarget()`](launcher/app/src/main/java/com/gathin/tvhome/GridNavigation.java) and [`MainActivity.onTileVerticalKey()`](launcher/app/src/main/java/com/gathin/tvhome/MainActivity.java), preventing Left/Right stalls during tile scaling, scrolling, or rebinds.
+   - Made the `RecyclerView` container non-focusable (`grid.setFocusable(false)`), added `dispatchKeyEvent()` focus recovery to `lastFocused` if focus hits `null` or `grid`, resolved scroll fallbacks to `R.id.card`, and consumed direction keys during `NO_POSITION` view recycling in [`AppAdapter.java`](launcher/app/src/main/java/com/gathin/tvhome/AppAdapter.java).
+   - Removed the Android `400 ms` `OnLongClickListener` collision with `MainActivity.holdOk` (`550 ms`) when `tile_menu` is enabled, cleared interrupted OK-hold state in `onResume()`, and enabled `reduced_motion = true` in [`config.xml`](launcher/app/src/main/res/values/config.xml).
+   - Unit tested in [`GridNavigationTest.java`](launcher/app/src/test/java/com/gathin/tvhome/GridNavigationTest.java).
+
+---
+
+### How Dependencies Work Here (Java / Gradle vs `package.json`)
+
+This repo **does not push downloaded third-party libraries** (the Java/Android equivalent of `node_modules/`), compiled APKs, or machine-local SDK paths:
+
+| Java / Gradle File | JS Equivalent | Purpose (Tracked or Ignored) |
+|---|---|---|
+| [`launcher/app/build.gradle`](launcher/app/build.gradle) | `package.json` (`dependencies`) | Declares AndroidX & JUnit versions (`recyclerview:1.3.2`, `dynamicanimation:1.0.0`, `junit:4.13.2`) and SDK levels (`minSdk 26`, `compileSdk 34`, `targetSdk 34`). **Pushed.** |
+| [`launcher/build.gradle`](launcher/build.gradle) | `package.json` (`devDependencies`) | Declares Android Gradle Plugin `8.5.2`. **Pushed.** |
+| [`launcher/settings.gradle`](launcher/settings.gradle), [`launcher/gradle.properties`](launcher/gradle.properties) | `.npmrc` / workspace config | Configures Google/Maven repositories and AndroidX/R8 flags. **Pushed.** |
+| [`launcher/gradle/wrapper/`](launcher/gradle/wrapper/gradle-wrapper.properties), `launcher/gradlew` | Corepack / pinned runtime | Pins Gradle `8.9` so `./gradlew` works identically on any machine. **Pushed.** |
+| `launcher/.gradle/`, `launcher/build/`, `launcher/app/build/`, `~/.gradle/caches/`, `*.apk`, `launcher/local.properties` | `node_modules/`, `dist/`, `.env` | Downloaded AAR/JAR libraries, build caches, local SDK path (`sdk.dir`), and compiled APKs. **Gitignored — never pushed.** |
+
+#### Rebuild, Test & Install from a Fresh Clone
+
+Requires **JDK 17–22** and **Android SDK Platform 34 + Build-Tools 34.x**:
+
+```bash
+cd launcher
+# Set your local Android SDK path (stays gitignored):
+printf 'sdk.dir=%s\n' "${ANDROID_HOME:-$HOME/Library/Android/sdk}" > local.properties
+
+# Run unit tests, lint, and build the release APK:
+./gradlew --no-daemon testReleaseUnitTest lintRelease assembleRelease
+
+# Install onto your TV over ADB and AOT-compile for fastest Home response:
+adb connect <TV_IP>:5555
+adb -s <TV_IP>:5555 install -r app/build/outputs/apk/release/app-release.apk
+adb -s <TV_IP>:5555 shell cmd package compile -m speed-profile -f com.gathin.tvhome
+```
+
+---
+
+### How to Revert Changes
+
+#### 1. Revert a single commit in Git (keep history clean)
+
+```bash
+# Example: undo only the D-pad/focus fix commit while keeping earlier changes
+git revert b598cac3
+```
+
+#### 2. Revert the code completely back to upstream CleanYourTV (`7b7666ad`)
+
+```bash
+git checkout main
+git reset --hard 7b7666ad
+# Rebuild & reinstall the upstream launcher if desired:
+TV_HOST=<TV_IP> ./launcher/build-and-install.sh
+```
+
+#### 3. Revert the TV back to its Stock Home Screen & Restore Debloated Packages
+
+If you ran `tools/disable.sh`, restore the saved TV state (`~/.cleanyourtv/`):
+
+```bash
+TV_HOST=<TV_IP> tools/restore.sh <path-to-debloat.txt>
+```
+
+Or switch Home back manually over ADB and remove the custom launcher APK:
+
+```bash
+# Re-enable your stock launcher (e.g. Android TV Leanback or Google TV LauncherX)
+adb -s <TV_IP>:5555 shell pm enable --user 0 com.google.android.tvlauncher
+adb -s <TV_IP>:5555 shell cmd package set-home-activity com.google.android.tvlauncher
+
+# Uninstall the custom launcher
+adb -s <TV_IP>:5555 uninstall com.gathin.tvhome
+```
+
+> **Note for Sony BRAVIA Bluetooth remotes (`SONY TV RC MIC 001`):** If remote keys lag due to TV Bluetooth idle sleep, toggle **Settings → Remotes & Accessories → Bluetooth settings → Bluetooth OFF then ON** (or reboot the TV). Avoid clearing Bluetooth app data or clicking **Unpair**, or you will need to re-pair the remote manually (`VOL-` + Mic).
+
 ## Start here
 
 | You have | Go to |
